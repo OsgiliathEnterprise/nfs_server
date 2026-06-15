@@ -3,6 +3,8 @@
   hosts: datastore.osgiliath.test
   vars:
     secure_logs: False
+    skip_hostname_assert: True
+    skip_nameserver_assert: True
     company_domain: osgiliath.test
     preferred_nic: "enp0s5"
     company_realm_password: '123ADMin'

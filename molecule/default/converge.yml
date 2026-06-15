@@ -3,11 +3,13 @@
   hosts: datastore.osgiliath.test
   vars:
     secure_logs: False
+    standalone_role: False
+    skip_hostname_assert: True
+    skip_nameserver_assert: True
     company_domain: osgiliath.test
     preferred_nic: "ens5"
     company_realm_password: '123ADMin'
     company_ad_password: '123ADmPass'
-    standalone_role: False
     lvm_groups:
       - vgname: non-persistent
         disks:

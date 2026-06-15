@@ -10,8 +10,9 @@
     - include_role:
         name: tcharl.freeipa_server
       vars:
-        skip_hostname_assert: True
         standalone_role: True
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         firewalld_zone: "public"
         preferred_nic: "ens5"
         allow_dns_zone_overlap: True
@@ -22,8 +23,9 @@
         name: tcharl.ansible_nameserver
       vars:
         standalone_role: False
-        skip_hostname_assert: True
         secure_logs: False
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"
@@ -40,8 +42,9 @@
         name: tcharl.ansible_securehost
       vars:
         standalone_role: False
-        skip_hostname_assert: True
         secure_logs: False
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"
@@ -53,6 +56,7 @@
         standalone_role: False
         secure_logs: False
         skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"

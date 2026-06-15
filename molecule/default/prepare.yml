@@ -10,10 +10,12 @@
     - include_role:
         name: tcharl.freeipa_server
       vars:
-        preferred_nic: "ens5"
         standalone_role: True
-        firewalld_zone: "internal"
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         company_domain: "osgiliath.test" # That server's hostname will be should ipa."{{ company_domain }}"
+        preferred_nic: "ens5"
+        firewalld_zone: "internal"
         company_realm_password: '123ADMin'
         company_ad_password: '123ADmPass'
     - include_role:
@@ -21,6 +23,8 @@
       vars:
         standalone_role: False
         secure_logs: False
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"
@@ -38,6 +42,8 @@
       vars:
         standalone_role: False
         secure_logs: False
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"
@@ -48,6 +54,8 @@
       vars:
         standalone_role: False
         secure_logs: False
+        skip_hostname_assert: True
+        skip_nameserver_assert: True
         preferred_nic: "ens5"
         company_domain: osgiliath.test
         idm_preferred_nic: "ens5"

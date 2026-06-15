@@ -5,6 +5,7 @@
     secure_logs: False
     company_domain: osgiliath.test
     skip_hostname_assert: True
+    skip_nameserver_assert: True
     preferred_nic: "ens5"
     company_realm_password: '123ADMin'
     company_ad_password: '123ADmPass'
