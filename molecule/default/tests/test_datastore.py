@@ -46,10 +46,13 @@ def test_keytab_contains_nfs_principal(host):
 
 
 def test_mountpoint_mounted(host):
+    # exact mountpoint match: a plain directory on the root fs must not count
     with host.sudo():
-        command = """df -T /var/nfs | grep -c xfs"""
+        command = """findmnt -n -o TARGET,FSTYPE --mountpoint /var/nfs"""
         cmd = host.run(command)
-    assert '1' in cmd.stdout
+    line = cmd.stdout.strip()
+    assert line, f"/var/nfs is not a mountpoint: {cmd.stderr}"
+    assert 'xfs' in line, f"/var/nfs is mounted but not xfs: {line}"
 
 
 def test_nfs_idmapd_is_running(host):
