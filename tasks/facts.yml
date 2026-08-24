@@ -1,5 +1,6 @@
 ---
 
+# Read-only: hostname is a pure query that cannot mutate state
 - name: Prereq | get current hostname
   ansible.builtin.command: "hostname"
   register: nfs_server_current_machine_hostname
@@ -14,6 +15,7 @@
     msg: "{{ nfs_server_host }}"
     verbosity: 1
 
+# Read-only: df -h is a pure query that cannot mutate state
 - name: Facts | Cat
   ansible.builtin.command:
     cmd: df -h
