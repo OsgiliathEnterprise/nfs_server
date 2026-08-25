@@ -17,7 +17,7 @@
         create: true
         lvmetanames:
           - lvname: nfs_exposed
-            size: 5000M
+            size: 3G
             create: true
             filesystem: xfs
             expose_nfs: True

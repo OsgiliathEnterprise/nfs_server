@@ -36,7 +36,7 @@ platforms:
     groups:
       - ipaclients
     provider_raw_config_args:
-      - "storage :file, :size => '1G', :device => 'vdb'"
+      - "storage :file, :size => '4G', :device => 'vdb'"
 provisioner:
   name: ansible
   env:
