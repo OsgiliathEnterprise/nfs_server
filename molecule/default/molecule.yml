@@ -42,7 +42,7 @@ platforms:
     provider_override_args:
       - "persistent_storage.enabled = true"
       - "persistent_storage.location = 'molecule-volumes.vdi'"
-      - "persistent_storage.size = 10"
+      - "persistent_storage.size = 5000"
       - "persistent_storage.mount = false"
       - "persistent_storage.diskdevice = '/dev/sdb'"
 provisioner:

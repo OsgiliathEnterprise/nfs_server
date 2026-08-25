@@ -33,7 +33,7 @@ platforms:
     groups:
       - ipaclients
     provider_raw_config_args:
-      - "customize ['set', :id, '--device-add', 'hdd', '--size', '840']"
+      - "customize ['set', :id, '--device-add', 'hdd', '--size', '4096']"
 provisioner:
   name: ansible
   env:
