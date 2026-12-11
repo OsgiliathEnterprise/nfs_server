@@ -19,15 +19,116 @@
   become: true
   listen: nfs_server | handler | reload-nfsd
 
-# Fires only after a real /etc/exports change; the loop uses failed_when: false because clients may be unreachable
+# Fires only after a real /etc/exports change. Scratch admin ticket for the
+# ipa-client-automount CLI below (community.general.krb_ticket pattern,
+# nameserver exemplar): minted once on the idm host so the realm admin
+# password never flows to a client, shuttled to each client as result bytes
+# (slurp + copy: content b64decode, the shuttled-bytes exempt row), and the
+# CLI authenticates via env: KRB5CCNAME instead of an in-shell password pipe
+# into the client's ambient credential cache. Pre-cleared so a stale/expired
+# ticket is never reused; changed_when: false — the caches are ephemeral
+# state, not configuration. krb_ticket cannot create the cache's parent
+# directory, so the directory is ensured first. The idm-side mint chain is
+# strict (an unobtainable ticket is a real failure); the per-client chain
+# uses failed_when: false throughout because clients may be unreachable
+# (best-effort reload). Cache path facts live in tasks/facts.yml.
+- name: Handler | ensure scratch Kerberos credential cache directory on idm
+  ansible.builtin.file:
+    path: "{{ nfs_server_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  listen: nfs_server | handler | reload-nfsd
+
+- name: Handler | pre-clear automount reload scratch credential cache on idm
+  ansible.builtin.file:
+    path: "{{ nfs_server_automount_reload_ccache }}"
+    state: absent
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  changed_when: false
+  listen: nfs_server | handler | reload-nfsd
+
+- name: Handler | acquire admin ticket into automount reload scratch cache on idm
+  community.general.krb_ticket:
+    principal: admin
+    password: "{{ company_realm_password }}"
+    cache_name: "{{ nfs_server_automount_reload_ccache }}"
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  no_log: "{{ secure_logs }}"
+  changed_when: false
+  listen: nfs_server | handler | reload-nfsd
+
+- name: Handler | read admin ticket cache from idm
+  ansible.builtin.slurp:
+    src: "{{ nfs_server_automount_reload_ccache }}"
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  register: nfs_server_automount_ccache_slurp
+  changed_when: false
+  no_log: "{{ secure_logs }}"
+  listen: nfs_server | handler | reload-nfsd
+
+- name: Handler | ensure scratch Kerberos credential cache directory on clients
+  ansible.builtin.file:
+    path: "{{ nfs_server_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  become: True
+  changed_when: false
+  failed_when: false
+  listen: nfs_server | handler | reload-nfsd
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ groups[idm_client_group] }}"
+
+- name: Handler | shuttle admin ticket cache to clients
+  ansible.builtin.copy:
+    content: "{{ nfs_server_automount_ccache_slurp.content | b64decode }}"
+    dest: "{{ nfs_server_automount_reload_ccache }}"
+    owner: root
+    group: root
+    mode: '0600'
+  become: True
+  changed_when: false
+  no_log: "{{ secure_logs }}"
+  failed_when: false
+  listen: nfs_server | handler | reload-nfsd
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ groups[idm_client_group] }}"
+
+# Shell exception: no native module drives the client-side autofs/sssd
+# reconfiguration performed by ipa-client-automount (design D7).
 - name: Handler | reload automount on clients
-  ansible.builtin.shell: |
-    set -o pipefail && echo '{{ company_realm_password }}' | kinit admin > /dev/null
-    ipa-client-automount -U
+  ansible.builtin.command: ipa-client-automount -U
+  environment:
+    KRB5CCNAME: "{{ nfs_server_automount_reload_ccache }}"
   become: True
   failed_when: false
   listen: nfs_server | handler | reload-nfsd
   changed_when: true
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ groups[idm_client_group] }}"
+
+# Ticket lifetime = command lifetime: the shuttled admin ticket is removed
+# from each client once the consuming command has run (idm-side caches need
+# no cleanup — they are pre-cleared before every mint).
+- name: Handler | remove admin ticket cache from clients after automount reload
+  ansible.builtin.file:
+    path: "{{ nfs_server_automount_reload_ccache }}"
+    state: absent
+  become: True
+  changed_when: false
+  failed_when: false
+  listen: nfs_server | handler | reload-nfsd
   delegate_to: "{{ item }}"
   delegate_facts: true
   loop: "{{ groups[idm_client_group] }}"

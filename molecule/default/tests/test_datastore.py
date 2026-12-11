@@ -9,11 +9,23 @@ def test_nfs_is_exported(host):
 
 
 def test_nfs_keytab_is_configured(host):
+    # The role leaves no ambient Kerberos tickets behind (see
+    # test_no_lingering_admin_credential_caches), so this query authenticates
+    # itself: an nfs service ticket is minted from the host keytab into a
+    # throwaway cache - the same scratch-cache pattern the role uses in
+    # tasks/nfs-server.yml - and removed right after the query.
+    service = "nfs/datastore.osgiliath.test"
+    cache = "/tmp/testinfra-nfs-keytab-check.ccache"
     with host.sudo():
-        command = """ipa service-show nfs/datastore.osgiliath.test | \
-        grep -c 'Keytab: True'"""
+        command = (
+            f"rm -f {cache}; "
+            f"KRB5CCNAME={cache} kinit -k -t /etc/krb5.keytab {service} && "
+            f"KRB5CCNAME={cache} ipa service-show {service}; "
+            f"rc=$?; rm -f {cache}; exit $rc"
+        )
         cmd = host.run(command)
-    assert '1' in cmd.stdout
+    assert cmd.exit_status == 0
+    assert "Keytab: True" in cmd.stdout
 
 
 def test_nfs_server_is_running(host):
@@ -73,3 +85,15 @@ def test_firewall_services(host):
         --list-services | grep -c mountd"""
         cmd = host.run(command)
     assert '1' in cmd.stdout
+
+
+def test_no_lingering_admin_credential_caches(host):
+    # shuttled admin tickets (keytab fetch, automount reload) must be removed
+    # once their consuming command ran; only the non-admin keytab validation
+    # scratch cache may remain. datastore is both the nfs server and the only
+    # ipaclient in this topology, so this host covers both call sites.
+    with host.sudo():
+        command = """find /tmp/nfs_server -maxdepth 1 \
+        -name 'admin-*.ccache' 2>/dev/null | wc -l"""
+        cmd = host.run(command)
+    assert cmd.stdout.strip() == '0'

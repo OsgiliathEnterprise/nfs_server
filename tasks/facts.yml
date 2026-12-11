@@ -27,3 +27,20 @@
   ansible.builtin.debug:
     msg: "{{ fs_server_df_result }}"
     verbosity: 2
+
+# Per-purpose scratch Kerberos credential caches (community.general.krb_ticket
+# pattern, nameserver exemplar): ephemeral state, not configuration; each is
+# pre-cleared before every mint so a stale/expired ticket is never reused.
+# Paths are derived once here and referenced at every call site.
+- name: Facts | compute scratch Kerberos credential cache directory
+  ansible.builtin.set_fact:
+    nfs_server_scratch_cache_dir: /tmp/nfs_server
+
+# Separate task: set_fact resolves all its values against pre-task variables,
+# so the derived paths cannot reference the directory fact set above in the
+# same task.
+- name: Facts | compute scratch Kerberos credential cache paths
+  ansible.builtin.set_fact:
+    nfs_server_keytab_validation_ccache: "{{ nfs_server_scratch_cache_dir }}/{{ nfs_server_host }}-keytab-validation.ccache"
+    nfs_server_keytab_fetch_ccache: "{{ nfs_server_scratch_cache_dir }}/admin-keytab-fetch.ccache"
+    nfs_server_automount_reload_ccache: "{{ nfs_server_scratch_cache_dir }}/admin-automount-reload.ccache"
