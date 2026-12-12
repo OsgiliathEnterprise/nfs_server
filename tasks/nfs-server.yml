@@ -19,25 +19,139 @@
     path: '{{ keytab_path }}'
   register: keytab_stat
 
-# Read-only validation: kinit only acquires an ephemeral ticket (no persistent state)
+# Scratch Kerberos credential caches (community.general.krb_ticket pattern,
+# nameserver exemplar): the CLIs below authenticate via a per-purpose cache
+# referenced in their environment instead of kinit into the host's ambient
+# credential cache. Pre-cleared so a stale/expired ticket is never reused;
+# changed_when: false — the caches are ephemeral state, not configuration.
+# krb_ticket shells to a Kerberos CLI that cannot create the cache's parent
+# directory, so the directory is ensured first. Cache path facts live in
+# tasks/facts.yml.
+- name: Nfs-server | ensure scratch Kerberos credential cache directory
+  ansible.builtin.file:
+    path: "{{ nfs_server_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  become: true
+
+# Read-only validation: keytab mode only acquires an ephemeral service ticket
+# into a scratch cache (no persistent state); ignore_errors (not
+# failed_when: false) keeps an invalid keytab on the repair path below while
+# still registering failed: true — the gate fact consumes it. failed_when:
+# false would erase the failure from the register and silence the repair path.
+- name: Nfs-server | pre-clear keytab validation scratch credential cache
+  ansible.builtin.file:
+    path: "{{ nfs_server_keytab_validation_ccache }}"
+    state: absent
+  become: true
+  changed_when: false
+  when: keytab_stat.stat.exists
+
 - name: Nfs-server | check kvno of keytab
-  ansible.builtin.command: kinit -k -t {{ keytab_path }} nfs/{{ nfs_server_host }}
+  community.general.krb_ticket:
+    keytab: true
+    keytab_path: "{{ keytab_path }}"
+    principal: "nfs/{{ nfs_server_host }}"
+    cache_name: "{{ nfs_server_keytab_validation_ccache }}"
   register: validate_keytab
   changed_when: false
-  failed_when: false
+  ignore_errors: true
   when: keytab_stat.stat.exists
   become: True
 
-# Runs only when the keytab is missing or invalid (see when gate), so a successful run is a real state change
-- name: Nfs-server | install {{ keytab }}
+# Repair gate: the keytab file is missing, or validation failed to acquire
+# the service ticket (krb_ticket fails the task rather than returning rc > 0;
+# visible to `is failed` only because the task uses ignore_errors).
+# One fact instead of copying the expression across every task of the fetch
+# chain below; lives here, not tasks/facts.yml, because validate_keytab is
+# only registered by the task above.
+- name: Nfs-server | compute keytab repair gate
+  ansible.builtin.set_fact:
+    nfs_server_keytab_needs_fetch: "{{ (not keytab_stat.stat.exists) or (validate_keytab is failed) }}"
+
+# The whole fetch chain below runs only on the repair path, so a successful
+# retrieval is a real state change. The admin ticket is minted on the idm
+# host so the realm admin password never flows to this host, and is shuttled
+# as result bytes (slurp + copy: content b64decode, the shuttled-bytes exempt
+# row); ipa-getkeytab then authenticates via KRB5CCNAME.
+- name: Nfs-server | ensure scratch Kerberos credential cache directory on idm
+  ansible.builtin.file:
+    path: "{{ nfs_server_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  when: nfs_server_keytab_needs_fetch
+
+- name: Nfs-server | pre-clear keytab fetch scratch credential cache on idm
+  ansible.builtin.file:
+    path: "{{ nfs_server_keytab_fetch_ccache }}"
+    state: absent
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  changed_when: false
+  when: nfs_server_keytab_needs_fetch
+
+- name: Nfs-server | acquire admin ticket into keytab fetch scratch cache on idm
+  community.general.krb_ticket:
+    principal: admin
+    password: "{{ company_realm_password }}"
+    cache_name: "{{ nfs_server_keytab_fetch_ccache }}"
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  no_log: "{{ secure_logs }}"
+  changed_when: false
+  when: nfs_server_keytab_needs_fetch
+
+- name: Nfs-server | read admin ticket cache from idm
+  ansible.builtin.slurp:
+    src: "{{ nfs_server_keytab_fetch_ccache }}"
+  delegate_to: "{{ groups[idm_group][0] }}"
+  become: True
+  register: nfs_server_fetch_ccache_slurp
+  changed_when: false
+  no_log: "{{ secure_logs }}"
+  when: nfs_server_keytab_needs_fetch
+
+- name: Nfs-server | shuttle admin ticket cache to nfs server
+  ansible.builtin.copy:
+    content: "{{ nfs_server_fetch_ccache_slurp.content | b64decode }}"
+    dest: "{{ nfs_server_keytab_fetch_ccache }}"
+    owner: root
+    group: root
+    mode: '0600'
+  become: True
+  changed_when: false
+  no_log: "{{ secure_logs }}"
+  when: nfs_server_keytab_needs_fetch
+
+# Shell exception: no native keytab-management module exists in the
+# freeipa.ansible_freeipa collection (design D7).
+- name: Nfs-server | install {{ keytab_path }}
   ansible.builtin.shell: |
-    set -o pipefail && echo '{{ company_realm_password }}' | kinit admin > /dev/null
-    ipa-getkeytab -s {{ hostvars[groups[idm_group][0]].hostname | default(groups[idm_group][0]) }} -p nfs/{{ nfs_server_host }} -k {{ keytab_path }}
+    set -o pipefail && ipa-getkeytab -s {{ hostvars[groups[idm_group][0]].hostname | default(groups[idm_group][0]) }} -p nfs/{{ nfs_server_host }} -k {{ keytab_path }}
+  environment:
+    KRB5CCNAME: "{{ nfs_server_keytab_fetch_ccache }}"
   register: get_keytab
-  when: (not keytab_stat.stat.exists) or (validate_keytab.rc > 0)
+  when: nfs_server_keytab_needs_fetch
   changed_when: get_keytab.rc == 0
   no_log: "{{ secure_logs }}"
   become: True
+
+# Ticket lifetime = command lifetime: the shuttled admin ticket is removed as
+# soon as the consuming command has run (idm-side caches need no cleanup —
+# they are pre-cleared before every mint).
+- name: Nfs-server | remove admin ticket cache after keytab retrieval
+  ansible.builtin.file:
+    path: "{{ nfs_server_keytab_fetch_ccache }}"
+    state: absent
+  become: True
+  changed_when: false
+  when: nfs_server_keytab_needs_fetch
 
 - name: Nfs-server | loop over entries
   ansible.builtin.include_tasks: nfs-vgs.yml
