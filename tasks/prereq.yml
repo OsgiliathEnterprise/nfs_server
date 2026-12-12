@@ -8,8 +8,5 @@
   loop:
     - nfs-utils
     - python3-pip
+    - python3-netaddr
   become: true
-
-- name: Prereq | netaddr
-  ansible.builtin.pip:
-    name: netaddr
