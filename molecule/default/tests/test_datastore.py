@@ -97,3 +97,12 @@ def test_no_lingering_admin_credential_caches(host):
         -name 'admin-*.ccache' 2>/dev/null | wc -l"""
         cmd = host.run(command)
     assert cmd.stdout.strip() == '0'
+
+
+def test_no_lingering_keytab_fetch_artifacts(host):
+    with host.sudo():
+        command = """find /tmp/nfs_server -maxdepth 1 \\
+        -name '*-keytab-fetch.ccache' -o -name '*-nfs.keytab.tmp' \\
+        2>/dev/null | wc -l"""
+        cmd = host.run(command)
+    assert cmd.stdout.strip() == '0'
