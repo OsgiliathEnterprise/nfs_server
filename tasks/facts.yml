@@ -16,14 +16,14 @@
     verbosity: 1
 
 # Read-only: df -h is a pure query that cannot mutate state
-- name: Facts | Cat
+- name: Facts | Get the filesystem disk space usage on the NFS server
   ansible.builtin.command:
     cmd: df -h
   changed_when: false
   register: fs_server_df_result
   become: true
 
-- name: Facts | cat mountpoints
+- name: Facts | Debug the filesystem disk space usage on the NFS server
   ansible.builtin.debug:
     msg: "{{ fs_server_df_result }}"
     verbosity: 2
@@ -42,5 +42,6 @@
 - name: Facts | compute scratch Kerberos credential cache paths
   ansible.builtin.set_fact:
     nfs_server_keytab_validation_ccache: "{{ nfs_server_scratch_cache_dir }}/{{ nfs_server_host }}-keytab-validation.ccache"
-    nfs_server_keytab_fetch_ccache: "{{ nfs_server_scratch_cache_dir }}/admin-keytab-fetch.ccache"
+    nfs_server_keytab_fetch_ccache: "{{ nfs_server_scratch_cache_dir }}/{{ nfs_server_host }}-keytab-fetch.ccache"
     nfs_server_automount_reload_ccache: "{{ nfs_server_scratch_cache_dir }}/admin-automount-reload.ccache"
+    nfs_server_keytab_staging_path: "{{ nfs_server_scratch_cache_dir }}/{{ nfs_server_host }}-nfs.keytab.tmp"
