@@ -1,4 +1,9 @@
-testinfra_hosts = ["datastore.osgiliath.test"]
+import os
+import testinfra.utils.ansible_runner
+DOMAIN = os.environ.get("MOLECULE_DOMAIN", "nfss.test")
+testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
+    os.environ["MOLECULE_INVENTORY_FILE"]
+).get_hosts("ipaclients")
 
 
 def test_nfs_is_exported(host):
@@ -14,7 +19,7 @@ def test_nfs_keytab_is_configured(host):
     # itself: an nfs service ticket is minted from the host keytab into a
     # throwaway cache - the same scratch-cache pattern the role uses in
     # tasks/nfs-server.yml - and removed right after the query.
-    service = "nfs/datastore.osgiliath.test"
+    service = f"nfs/datastore.{DOMAIN}"
     cache = "/tmp/testinfra-nfs-keytab-check.ccache"
     with host.sudo():
         command = (
@@ -51,8 +56,8 @@ def test_keytab_contains_nfs_principal(host):
     keytab = host.file("/etc/krb5.keytab")
     assert keytab.exists
     with host.sudo():
-        command = """klist -kt /etc/krb5.keytab | \
-        grep -c 'nfs/datastore.osgiliath.test'"""
+        command = f"""klist -kt /etc/krb5.keytab | \
+        grep -c 'nfs/datastore.{DOMAIN}'"""
         cmd = host.run(command)
     assert int(cmd.stdout.rstrip()) >= 1
 

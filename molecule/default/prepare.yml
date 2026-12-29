@@ -1,7 +1,7 @@
 ---
 - name: Prepare IDM server
   hosts:
-    - idm.osgiliath.test
+    - ipaservers
   tasks:
     - name: "install fedora ansible prerequisites"
       ansible.builtin.raw: dnf install -y python3 python3-libdnf5
@@ -13,7 +13,7 @@
         standalone_role: True
         skip_hostname_assert: True
         skip_nameserver_assert: True
-        company_domain: "osgiliath.test" # That server's hostname will be should ipa."{{ company_domain }}"
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('nfss.test', true) }}" # That server's hostname will be should ipa."{{ company_domain }}"
         preferred_nic: "ens5"
         firewalld_zone: "internal"
         company_realm_password: '123ADMin'
@@ -26,12 +26,12 @@
         skip_hostname_assert: True
         skip_nameserver_assert: True
         preferred_nic: "ens5"
-        company_domain: osgiliath.test
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('nfss.test', true) }}"
         idm_preferred_nic: "ens5"
         company_realm_password: '123ADMin'
         company_ad_password: '123ADmPass'
 - name: Prepare
-  hosts: datastore.osgiliath.test
+  hosts: ipaclients
   tasks:
     - name: "install fedora ansible prerequisites"
       ansible.builtin.raw: dnf install -y python3 python3-libdnf5
@@ -45,7 +45,7 @@
         skip_hostname_assert: True
         skip_nameserver_assert: True
         preferred_nic: "ens5"
-        company_domain: osgiliath.test
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('nfss.test', true) }}"
         idm_preferred_nic: "ens5"
         company_realm_password: '123ADMin'
         company_ad_password: '123ADmPass'
@@ -57,7 +57,7 @@
         skip_hostname_assert: True
         skip_nameserver_assert: True
         preferred_nic: "ens5"
-        company_domain: osgiliath.test
+        company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('nfss.test', true) }}"
         idm_preferred_nic: "ens5"
         company_realm_password: '123ADMin'
         company_ad_password: '123ADmPass'

@@ -1,12 +1,12 @@
 ---
 - name: Expose NFS
-  hosts: datastore.osgiliath.test
+  hosts: ipaclients
   vars:
     secure_logs: False
     standalone_role: False
     skip_hostname_assert: True
     skip_nameserver_assert: True
-    company_domain: osgiliath.test
+    company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('nfss.test', true) }}"
     preferred_nic: "ens5"
     company_realm_password: '123ADMin'
     company_ad_password: '123ADmPass'
