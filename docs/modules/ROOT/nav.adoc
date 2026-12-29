@@ -1,0 +1,9 @@
+* xref:index.adoc[Overview (Why · What · How)]
+* xref:toc.adoc[Table of Contents]
+* Why
+** xref:why/explanation/kerberos-vs-csi-exports.adoc[Kerberos NFSv4 vs Subnet-Scoped CSI Exports]
+* What
+** xref:what/explanation/keytab-and-exports-architecture.adoc[FreeIPA Keytab Repair & /etc/exports Architecture]
+* How
+** xref:how/how-to/configure-datastore-exports-user.adoc[Configure Datastore LVM & NFS Exports]
+** xref:how/reference/role-variables.adoc[Role Variables Reference]

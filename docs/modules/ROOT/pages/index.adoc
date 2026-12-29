@@ -1,0 +1,45 @@
+= Kerberos NFS Server (`tcharl.nfs_server`)
+:description: FreeIPA Kerberos-protected NFSv4 exports and subnet-scoped Kubernetes CSI shares managed by tcharl.nfs_server on the datastore host.
+:keywords: ansible nfs server, kerberos nfs4 sec=krb5p, freeipa nfs keytab, kubernetes csi nfs export, tcharl.nfs_server
+
+[.lead]
+include::partial$pitch.adoc[]
+
+== Why — Value & Lifecycle Position
+
+* **Reuses the `lvm_groups` storage contract:** Runs immediately after `tcharl.ansible_volumes` (`2.5` → `2.6`) on `datastore`, exporting any logical volume tagged `expose_nfs: True` without duplicating mount paths.
+* **Dual security postures (`sec=krb5:krb5i:krb5p` vs subnet CIDR):** Defaults to strong FreeIPA Kerberos authentication and payload privacy for host `autofs` shares while supporting subnet-scoped `insecure: True` exports for Kubernetes CSI pods that lack per-pod Kerberos credentials.
+* Rationale: xref:why/explanation/kerberos-vs-csi-exports.adoc[Storage Layers & Kerberos vs Subnet-Scoped CSI Exports].
+
+== What — Illustrated Architecture
+
+image::architecture.svg[tcharl.nfs_server FreeIPA keytab repair and dual-mode exports pipeline]
+
+`tcharl.nfs_server` registers `nfs/<fqdn>` in FreeIPA, validates and atomically repairs `/etc/krb5.keytab` via ephemeral scratch credential caches, reconciles `/etc/exports`, and opens `nfs`/`mountd` through xref:routing::index.adoc[`tcharl.ansible_routing`]. Pair it with xref:nfs-client::index.adoc[`tcharl.nfs_client`] on consumer nodes. See xref:what/explanation/keytab-and-exports-architecture.adoc[FreeIPA Keytab Repair & `/etc/exports` Architecture].
+
+== How — Quick Usage & Configuration
+
+[source,yaml]
+----
+configure_nfs: True
+firewall_zone: 'internal'
+lvm_groups:
+  - vgname: noraid
+    disks:
+      - /dev/sda1
+    create: true
+    lvmetanames:
+      - lvname: kube-share
+        size: 100g
+        create: True
+        expose_nfs: True
+        filesystem: xfs
+        mntp: /var/shared
+        mount: True
+        insecure: False # omit or False for *(rw,sec=krb5:krb5i:krb5p)
+----
+
+* Step-by-step recipe: xref:how/how-to/configure-datastore-exports-user.adoc[Configure datastore LVM volumes and NFS exports]
+* Client automount & ticket renewal: xref:nfs-client::index.adoc[NFS & Autofs Mounts (`tcharl.nfs_client`)]
+* Variables: xref:how/reference/role-variables.adoc[Role variables reference]
+* Full index: xref:toc.adoc[Fragment Table of Contents]

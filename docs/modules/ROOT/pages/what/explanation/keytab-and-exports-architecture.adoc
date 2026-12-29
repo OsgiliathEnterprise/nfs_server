@@ -1,0 +1,37 @@
+= FreeIPA Keytab Repair & `/etc/exports` Architecture
+:description: Internal task flow of tcharl.nfs_server: FreeIPA nfs service enrollment, scratch-ccache keytab validation and atomic staging, export generation, and firewalld integration.
+:keywords: freeipa ipaservice nfs, atomic keytab staging, /etc/exports ansible, tcharl.nfs_server architecture
+
+[.lead]
+`tcharl.nfs_server` inspects `lvm_groups[].lvmetanames` for entries marked `expose_nfs: True` (when `configure_nfs: True`) and converges FreeIPA Kerberos principals, `/etc/krb5.keytab`, `/etc/exports`, and `firewalld` rules in a single idempotent pass.
+
+image::architecture.svg[tcharl.nfs_server internal reconciliation architecture]
+
+== Reconciliation Pipeline
+
+=== 1. FreeIPA Service Principal Registration
+
+Delegated to `groups[idm_group][0]` (`ipaservers`), `tasks/nfs-server.yml` uses `freeipa.ansible_freeipa.ipaservice` to:
+
+* Ensure the `nfs/<nfs_server_host>` Kerberos service principal exists in the FreeIPA realm.
+* Grant `<nfs_server_host>` `allow_create_keytab_host` permission so the NFS server can retrieve its own `nfs/` keytab using its local `host/<nfs_server_host>` identity without shuttling realm admin tickets onto the storage node.
+
+=== 2. Scratch-Cache Keytab Validation & Atomic Repair
+
+Rather than touching ambient root ticket caches or blindly overwriting `/etc/krb5.keytab` on every run, `tcharl.nfs_server` enforces an atomic probe-and-stage cycle under `/tmp/nfs_server` (`0700` root-only):
+
+1. **Read-only `kvno` probe:** Pre-clears `<host>-keytab-validation.ccache` and tests `community.general.krb_ticket` with `nfs/<nfs_server_host>` against `keytab_path` (`/etc/krb5.keytab`). If valid, keytab repair is skipped (`changed: false`).
+2. **Local host-ticket minting:** When `/etc/krb5.keytab` is missing an `nfs/` entry or fails `kvno` validation, the role mints a short-lived `host/<nfs_server_host>` ticket into `<host>-keytab-fetch.ccache`.
+3. **Non-destructive staging:** Copies existing readable principals (such as `host/<nfs_server_host>`) into `<host>-nfs.keytab.tmp`, strips stale `nfs/<nfs_server_host>` keys via `ipa-rmkeytab`, fetches a fresh key via `ipa-getkeytab`, validates the staged file with `krb_ticket`, and only then atomically installs `/etc/krb5.keytab` (`0600`).
+4. **Guaranteed cleanup (`always:`):** Deletes both the fetch `ccache` and temporary staging keytab whether retrieval succeeded or failed.
+
+=== 3. Dual-Mode `/etc/exports` Synthesis
+
+For every volume entry in `lvm_groups[].lvmetanames` with `expose_nfs: True`, `tasks/nfs-entry.yml` ensures the directory exists (`0755`) and manages its line in `/etc/exports`:
+
+* **Kerberos export (`insecure` omitted or `False`):** Writes `<mntp> *(rw,sec=krb5:krb5i:krb5p)` (or custom `lvm.sec` override) and notifies `reload-nfsd`.
+* **Subnet-scoped export (`insecure: True`):** Computes `{{ lvm.min_ip_to_share | ansible.utils.ipsubnet(range_ip_to_share) }}(rw)` (default `/24`) and notifies `reload-nfsd`.
+
+=== 4. Composable Firewall Rules
+
+Finally, `tcharl.nfs_server` invokes xref:routing::index.adoc[`tcharl.ansible_routing`] to enable `nfs` and `mountd` inside `firewall_zone` (default `'internal'`, security-first by default).

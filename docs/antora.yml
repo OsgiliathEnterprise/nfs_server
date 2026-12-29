@@ -1,0 +1,11 @@
+name: nfs-server
+title: Kerberos NFS Server
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+asciidoc:
+  attributes:
+    page-story-phase: configure
+    page-story-order: '25'
+    page-story-step: '2.6'
+    page-role-name: tcharl.nfs_server

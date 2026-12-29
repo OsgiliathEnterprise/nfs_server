@@ -1,0 +1,48 @@
+= Role Variables Reference (`tcharl.nfs_server`)
+:description: Default configuration variables for tcharl.nfs_server extracted from defaults/main.yml plus lvm_groups NFS export fields.
+
+[.lead]
+Top-level default variables defined in `ansible/roles/tcharl.nfs_server/defaults/main.yml`, alongside the `configure_nfs` toggle and `lvm_groups[].lvmetanames` export attributes supplied via `datastore` `group_vars`.
+
+// BEGIN AUTO-GENERATED: variables:tcharl.nfs_server -- do not edit between markers
+[cols="2,2,3",options="header"]
+|===
+|Variable |Default |Comment
+
+|`firewall_zone` |`'internal'` |trusted would be preferable in most of the cases, but security first by default!
+|`keytab_path` |`'/etc/krb5.keytab'` |-
+|`standalone_role` |`True` |-
+|`secure_logs` |`Yes` |-
+|`range_ip_to_share` |`24` |-
+|`idm_client_default_domain_prefix` |`'client'` |-
+|===
+// END AUTO-GENERATED
+
+== Inventory Contract (`lvm_groups[].lvmetanames` Export Fields)
+
+When `configure_nfs: True` is set on `datastore`, `tcharl.nfs_server` evaluates these fields on each item of `lvm_groups[].lvmetanames`:
+
+[cols="2,2,4",options="header"]
+|===
+|Field |Default |Description
+
+|`expose_nfs`
+|`False`
+|Set to `True` to export `mntp` via `/etc/exports`.
+
+|`mntp`
+|*(required)*
+|Filesystem directory mounted by `tcharl.ansible_volumes` and exported by `nfs-server` (for example `/var/shared`).
+
+|`insecure`
+|`False`
+|When `False` (or omitted), enforces Kerberos authentication (`sec=krb5:krb5i:krb5p`). When `True`, exports `(rw)` to the CIDR calculated from `min_ip_to_share` and `range_ip_to_share`.
+
+|`sec`
+|`*(rw,sec=krb5:krb5i:krb5p)`
+|Optional custom export security selector applied when `insecure` is `False`.
+
+|`min_ip_to_share`
+|*(required when `insecure: True`)*
+|IPv4 address inside the client subnet passed to `ansible.utils.ipsubnet(range_ip_to_share)` to scope non-Kerberos CSI exports.
+|===

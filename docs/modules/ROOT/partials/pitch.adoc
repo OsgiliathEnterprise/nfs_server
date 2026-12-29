@@ -1,0 +1,1 @@
+**Provisions FreeIPA-integrated NFSv4 exports (`tcharl.nfs_server`) on the `datastore` inventory group** — enrolling and atomically repairing `nfs/<fqdn>` Kerberos keytabs, exporting `expose_nfs: True` LVM volumes under `sec=krb5:krb5i:krb5p` or subnet-restricted CSI rules, and opening `nfs`/`mountd` firewall zones.

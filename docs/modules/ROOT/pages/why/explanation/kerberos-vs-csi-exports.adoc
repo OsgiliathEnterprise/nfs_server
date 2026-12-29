@@ -1,0 +1,50 @@
+= Storage Layers & Kerberos vs Subnet-Scoped CSI Exports
+:description: How Osgiliath layers physical volume groups, logical volumes, and thin pools underneath FreeIPA Kerberos-protected or CSI-scoped NFSv4 exports.
+:keywords: lvm thin pool nfs, kerberos nfs4 sec=krb5p, subnet csi nfs export, tcharl.nfs_server rationale
+
+[.lead]
+Osgiliath builds shared network storage on top of local Linux LVM primitives (`tcharl.ansible_volumes`) and exposes selected logical volumes to the fleet over NFSv4 (`tcharl.nfs_server`) once FreeIPA identity and DNS are active.
+
+== From Physical Disks to Network File Systems
+
+Whether storage eventually resides on cloud object stores (S3, Azure Blob Storage, ADLS) or local hypervisor disks, on-premises installations aggregate physical drives into **Volume Groups (VGs)** chosen for their hardware characteristics (redundancy, throughput, hot-plug support).
+
+=== Logical Volumes & Data Segregation
+
+Volume groups are partitioned into separate **Logical Volumes (LVs)** to isolate data classes with different durability and lifecycle policies:
+
+* **Business-critical stateful data** (application databases, irreplaceable personal or enterprise assets) placed on dedicated, backed-up volumes.
+* **Ephemeral or low-priority data** (aged system logs, scratch build caches) isolated so growth never starves critical filesystems.
+
+=== Auto-Extending Thin Pools
+
+Logical volumes can also be backed by **LVM thin pools** that allocate minimal blocks upfront and expand automatically as data is written. Each thin pool combines two logical volumes:
+
+1. A fixed-size **metadata LV** storing the pool mapping configuration.
+2. An effective **data pool LV** serving thin-provisioned volumes.
+
+== Why Two NFS Export Security Postures?
+
+Network File Systems (NFS) mount remote logical volumes across the network. Traditional `AUTH_SYS` NFS trusts any machine claiming a numeric UID on an open network. `tcharl.nfs_server` addresses both host-level security and Kubernetes workload constraints:
+
+[cols="1,2,2",options="header"]
+|===
+|Mode |`/etc/exports` Rule |When to Use
+
+|**Kerberos-protected (`insecure: False`, default)**
+|`<mntp> *(rw,sec=krb5:krb5i:krb5p)`
+|Default security-first mode for host-mounted directories managed by xref:nfs-client::index.adoc[`tcharl.nfs_client`] (`autofs` uses `sec=krb5p` wire encryption). Every client must authenticate with a valid FreeIPA Kerberos ticket.
+
+|**Subnet-scoped (`insecure: True`)**
+|`<mntp> <cidr>/<range_ip_to_share>(rw)`
+|Used when Kubernetes pods mount storage dynamically through a cluster NFS CSI driver or `PersistentVolume` (xref:orchestration::index.adoc[`tcharl.ansible_orchestration`]) without holding per-pod Kerberos tickets. Access is restricted to the internal node subnet calculated from `min_ip_to_share` and `range_ip_to_share` (default `/24`).
+|===
+
+== Lifecycle Ordering (`Step 2.6`)
+
+`tcharl.nfs_server` runs on `datastore` in `osgiliath-configure.yml` only after:
+
+1. **FreeIPA Server & Client enrollment** — so the `nfs/<fqdn>` service principal can be registered on `ipaservers` and `/etc/krb5.keytab` already contains `host/<fqdn>`.
+2. **`tcharl.ansible_volumes`** — so XFS/ext4 filesystems are formatted and mounted at `mntp` before `nfs-server` exports them.
+
+If host Kerberos keytabs ever fall out of sync or expire after long uptime, operators can re-converge the role or follow xref:nfs-client::how/how-to/renew-nfs-tickets-admin.adoc[Renew Expired NFS Kerberos Tickets].

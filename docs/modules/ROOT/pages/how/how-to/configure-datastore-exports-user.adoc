@@ -1,0 +1,72 @@
+= Configure Datastore LVM & NFS Exports
+:page-persona: user
+:description: How to export an LVM logical volume over Kerberos-protected NFSv4 or subnet-scoped CSI rules on the datastore host with tcharl.nfs_server.
+:keywords: configure nfs server ansible, kerberos nfs4 export, lvm expose_nfs, csi subnet nfs export, tcharl.nfs_server
+
+[.lead]
+This guide shows how to expose an LVM logical volume over NFSv4 from the `datastore` host (`tcharl.ansible_volumes` + `tcharl.nfs_server`), choosing either FreeIPA Kerberos protection or subnet-scoped Kubernetes CSI access.
+
+For client-side `autofs` and Kubernetes CSI mount declarations, continue with xref:nfs-client::how/how-to/configure-mountpoints-user.adoc[Configure Client NFS & CSI Mountpoints].
+
+== Prerequisites
+
+* The `datastore` host is enrolled in FreeIPA (`tcharl.ansible_securehost`) and resolves `ipaservers`.
+* You have edit access to `ansible/inventories/configure-vms/group_vars/datastore/vars.yml` and can run `ansible-playbook`.
+
+== Steps
+
+=== 1. Declare the Volume and NFS Export on `datastore`
+
+Edit `ansible/inventories/configure-vms/group_vars/datastore/vars.yml` and add (or update) an entry under `lvm_groups[].lvmetanames` with `expose_nfs: True` alongside `configure_nfs: True`:
+
+[source,yaml]
+----
+lvm_groups:
+  - vgname: noraid
+    disks:
+      - /dev/sda1
+    create: true
+    lvmetanames:
+      - lvname: kube-share
+        size: 100g
+        create: True
+        expose_nfs: True
+        filesystem: xfs
+        mntp: /var/shared
+        mount: True
+        # Set insecure: False (or omit) for Kerberos-protected exports:
+        #   /var/shared *(rw,sec=krb5:krb5i:krb5p)
+        # Set insecure: True with min_ip_to_share for subnet-scoped exports (e.g. CSI):
+        insecure: True
+        min_ip_to_share: 192.168.1.128
+        mopts: defaults
+configure_nfs: True
+firewall_zone: 'public'
+----
+
+* **Kerberos-protected export (`insecure: False`, default):** `tcharl.nfs_server` writes `<mntp> *(rw,sec=krb5:krb5i:krb5p)` to `/etc/exports`. Clients must hold valid FreeIPA host/user Kerberos tickets.
+* **Subnet-scoped export (`insecure: True`):** `tcharl.nfs_server` exports `<mntp>` to the subnet derived from `min_ip_to_share` and `range_ip_to_share` (default `/24`, e.g. `192.168.1.0/24(rw)`), suitable for Kubernetes CSI drivers that mount without per-pod Kerberos tickets.
+
+=== 2. Apply the Datastore Configuration
+
+Run `osgiliath-configure.yml` from `ansible/`:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+== Verification
+
+On the `datastore` host, confirm the NFS service principal is installed in `/etc/krb5.keytab`, the export is active, and `firewalld` permits `nfs` and `mountd`:
+
+[source,bash]
+----
+sudo klist -k /etc/krb5.keytab
+sudo exportfs -v
+sudo firewall-cmd --zone=public --list-services
+----
+
+* `klist -k` lists both `host/<datastore-fqdn>` and `nfs/<datastore-fqdn>` keys.
+* `exportfs -v` lists `/var/shared` with either `sec=krb5:krb5i:krb5p` or your configured CIDR subnet.
+* If Kerberos-protected mounts later fail with `Permission denied` due to expired or rotated keys, follow xref:nfs-client::how/how-to/renew-nfs-tickets-admin.adoc[Renew Expired NFS Kerberos Tickets].

@@ -1,0 +1,18 @@
+= Table of Contents — Kerberos NFS Server
+:description: Complete Diataxis index for the tcharl.nfs_server Antora documentation fragment.
+
+[.lead]
+Browse all documentation articles for `tcharl.nfs_server` organized by **Why**, **What**, and **How**.
+
+== Why — Value & Rationale
+
+* **Explanation:** xref:why/explanation/kerberos-vs-csi-exports.adoc[Storage Layers & Kerberos vs Subnet-Scoped CSI Exports]
+
+== What — Architecture
+
+* **Explanation:** xref:what/explanation/keytab-and-exports-architecture.adoc[FreeIPA Keytab Repair & `/etc/exports` Architecture]
+
+== How — Operations & Reference
+
+* **How-To Guide (User):** xref:how/how-to/configure-datastore-exports-user.adoc[Configure Datastore LVM & NFS Exports]
+* **Reference:** xref:how/reference/role-variables.adoc[Role Variables Reference]
